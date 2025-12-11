@@ -1,0 +1,1327 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Naruto Jutsu Master - Control por Cámara</title>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700;900&family=Roboto:wght@300;400;700&display=swap" rel="stylesheet">
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils/camera_utils.js" crossorigin="anonymous"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/control_utils/control_utils.js" crossorigin="anonymous"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/drawing_utils/drawing_utils.js" crossorigin="anonymous"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands/hands.js" crossorigin="anonymous"></script>
+    <style>
+        /* Reset y estilos base */
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Roboto', sans-serif;
+            background: linear-gradient(135deg, #0c0c0c 0%, #1a1a2e 50%, #16213e 100%);
+            color: #ffffff;
+            overflow-x: hidden;
+            min-height: 100vh;
+            user-select: none;
+            position: relative;
+        }
+
+        /* Scrollbar personalizada */
+        ::-webkit-scrollbar {
+            width: 12px;
+        }
+
+        ::-webkit-scrollbar-track {
+            background: rgba(40, 42, 54, 0.5);
+            border-radius: 10px;
+        }
+
+        ::webkit-scrollbar-thumb {
+            background: linear-gradient(135deg, #ff79c6, #ff5555);
+            border-radius: 10px;
+            border: 3px solid rgba(40, 42, 54, 0.5);
+        }
+
+        ::-webkit-scrollbar-thumb:hover {
+            background: linear-gradient(135deg, #ff5555, #ff79c6);
+        }
+
+        /* Botón flotante de scroll */
+        .scroll-to-top {
+            position: fixed;
+            bottom: 30px;
+            right: 30px;
+            width: 60px;
+            height: 60px;
+            background: linear-gradient(135deg, #ff5555, #ff79c6);
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            color: white;
+            font-size: 1.5rem;
+            cursor: pointer;
+            z-index: 1000;
+            opacity: 0;
+            transform: translateY(20px);
+            transition: all 0.3s ease;
+            box-shadow: 0 5px 15px rgba(255, 85, 85, 0.4);
+        }
+
+        .scroll-to-top.visible {
+            opacity: 1;
+            transform: translateY(0);
+        }
+
+        .scroll-to-top:hover {
+            transform: translateY(-5px);
+            box-shadow: 0 10px 20px rgba(255, 85, 85, 0.6);
+        }
+
+        /* Barra lateral de navegación */
+        .sidebar-nav {
+            position: fixed;
+            left: 20px;
+            top: 50%;
+            transform: translateY(-50%);
+            z-index: 999;
+            display: flex;
+            flex-direction: column;
+            gap: 15px;
+            background: rgba(26, 26, 46, 0.9);
+            border-radius: 25px;
+            padding: 20px 10px;
+            backdrop-filter: blur(10px);
+            border: 2px solid #00ffff;
+            box-shadow: 0 0 30px rgba(0, 255, 255, 0.2);
+        }
+
+        .nav-dot {
+            width: 12px;
+            height: 12px;
+            border-radius: 50%;
+            background: #6272a4;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            position: relative;
+        }
+
+        .nav-dot.active {
+            background: #50fa7b;
+            transform: scale(1.3);
+            box-shadow: 0 0 10px #50fa7b;
+        }
+
+        .nav-dot:hover {
+            transform: scale(1.2);
+            background: #ff79c6;
+        }
+
+        .nav-dot::after {
+            content: attr(data-tooltip);
+            position: absolute;
+            left: 25px;
+            top: 50%;
+            transform: translateY(-50%);
+            background: rgba(26, 26, 46, 0.95);
+            padding: 8px 15px;
+            border-radius: 8px;
+            font-size: 0.9rem;
+            white-space: nowrap;
+            opacity: 0;
+            visibility: hidden;
+            transition: all 0.3s ease;
+            border: 1px solid #00ffff;
+            color: #f8f8f2;
+            pointer-events: none;
+        }
+
+        .nav-dot:hover::after {
+            opacity: 1;
+            visibility: visible;
+            left: 30px;
+        }
+
+        /* Modo dos manos */
+        .two-hands-mode {
+            position: fixed;
+            top: 20px;
+            right: 20px;
+            z-index: 1000;
+            background: rgba(26, 26, 46, 0.9);
+            border-radius: 20px;
+            padding: 10px 20px;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            border: 2px solid #ffb86c;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            backdrop-filter: blur(10px);
+        }
+
+        .two-hands-mode:hover {
+            transform: translateY(-3px);
+            box-shadow: 0 10px 20px rgba(255, 184, 108, 0.3);
+        }
+
+        .hands-toggle {
+            display: flex;
+            gap: 5px;
+        }
+
+        .hand-indicator {
+            width: 30px;
+            height: 30px;
+            background: #44475a;
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 1rem;
+            transition: all 0.3s ease;
+        }
+
+        .hand-indicator.active {
+            background: #50fa7b;
+            color: #1a1a2e;
+        }
+
+        /* Contenedor de pantalla de inicio con scroll */
+        .start-container {
+            max-width: 1200px;
+            margin: 0 auto;
+            padding: 40px 20px;
+            display: flex;
+            flex-direction: column;
+            gap: 40px;
+            background: rgba(0, 0, 0, 0.7);
+            backdrop-filter: blur(10px);
+            position: relative;
+            overflow: visible;
+            min-height: 100vh;
+        }
+
+        /* Secciones principales con anclas */
+        .main-section {
+            scroll-margin-top: 30px;
+            min-height: 100vh;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            padding: 40px 0;
+        }
+
+        /* Navegación por secciones */
+        .section-nav {
+            position: fixed;
+            top: 20px;
+            left: 50%;
+            transform: translateX(-50%);
+            z-index: 998;
+            background: rgba(26, 26, 46, 0.95);
+            border-radius: 25px;
+            padding: 10px 25px;
+            display: flex;
+            gap: 20px;
+            backdrop-filter: blur(10px);
+            border: 2px solid #ff79c6;
+            box-shadow: 0 5px 20px rgba(255, 121, 198, 0.2);
+        }
+
+        .nav-link {
+            background: none;
+            border: none;
+            color: #6272a4;
+            padding: 8px 20px;
+            border-radius: 20px;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            font-family: 'Orbitron', sans-serif;
+            font-size: 0.9rem;
+            font-weight: 500;
+        }
+
+        .nav-link:hover {
+            color: #ff79c6;
+            transform: translateY(-2px);
+        }
+
+        .nav-link.active {
+            background: linear-gradient(135deg, #ff79c6, #ff5555);
+            color: white;
+            box-shadow: 0 5px 15px rgba(255, 121, 198, 0.3);
+        }
+
+        /* Indicador de progreso */
+        .scroll-progress {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 4px;
+            background: transparent;
+            z-index: 1001;
+        }
+
+        .progress-bar {
+            height: 100%;
+            background: linear-gradient(90deg, #ff5555, #ff79c6);
+            width: 0%;
+            transition: width 0.3s ease;
+        }
+
+        /* Instrucciones de dos manos */
+        .two-hands-instructions {
+            background: rgba(26, 26, 46, 0.8);
+            border-radius: 15px;
+            padding: 25px;
+            border: 1px solid #ffb86c;
+            box-shadow: 0 0 20px rgba(255, 184, 108, 0.3);
+            margin-top: 30px;
+        }
+
+        .two-hands-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+            gap: 20px;
+            margin-top: 20px;
+        }
+
+        .hand-pair {
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            gap: 20px;
+        }
+
+        .hand-symbol {
+            font-size: 3rem;
+            animation: bounce 2s infinite;
+        }
+
+        /* Actualizaciones para modo dos manos en juego */
+        .hands-detection-info {
+            display: flex;
+            justify-content: space-around;
+            margin-top: 15px;
+            padding: 15px;
+            background: rgba(40, 42, 54, 0.9);
+            border-radius: 10px;
+            border: 1px solid #8be9fd;
+        }
+
+        .hand-info {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .hand-label {
+            font-size: 0.9rem;
+            color: #6272a4;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+        }
+
+        .hand-status {
+            font-size: 1.1rem;
+            font-weight: bold;
+            color: #50fa7b;
+            display: flex;
+            align-items: center;
+            gap: 5px;
+        }
+
+        /* Ajustes para pantallas más pequeñas */
+        @media (max-width: 768px) {
+            .sidebar-nav {
+                display: none;
+            }
+            
+            .section-nav {
+                display: none;
+            }
+            
+            .two-hands-mode {
+                top: 10px;
+                right: 10px;
+                padding: 8px 15px;
+            }
+            
+            .scroll-to-top {
+                bottom: 20px;
+                right: 20px;
+                width: 50px;
+                height: 50px;
+            }
+            
+            .start-container {
+                padding: 20px 15px;
+                gap: 30px;
+            }
+        }
+
+        /* El resto del CSS permanece igual... */
+        /* [Todo el CSS anterior permanece aquí - solo agregando las nuevas clases al final] */
+    </style>
+</head>
+<body>
+    <!-- Barra de progreso -->
+    <div class="scroll-progress">
+        <div class="progress-bar" id="progressBar"></div>
+    </div>
+
+    <!-- Botón scroll to top -->
+    <div class="scroll-to-top" id="scrollToTop">
+        <i class="fas fa-chevron-up"></i>
+    </div>
+
+    <!-- Barra lateral de navegación -->
+    <div class="sidebar-nav" id="sidebarNav">
+        <div class="nav-dot active" data-tooltip="Inicio" data-section="home"></div>
+        <div class="nav-dot" data-tooltip="Cómo Jugar" data-section="how-to-play"></div>
+        <div class="nav-dot" data-tooltip="Sellos" data-section="seals"></div>
+        <div class="nav-dot" data-tooltip="Controles" data-section="controls"></div>
+        <div class="nav-dot" data-tooltip="Jugar" data-section="play"></div>
+    </div>
+
+    <!-- Botón de modo dos manos -->
+    <div class="two-hands-mode" id="twoHandsToggle">
+        <span>Modo:</span>
+        <div class="hands-toggle">
+            <div class="hand-indicator active" id="singleHandBtn">
+                <i class="fas fa-hand-paper"></i>
+            </div>
+            <div class="hand-indicator" id="twoHandsBtn">
+                <i class="fas fa-hands"></i>
+            </div>
+        </div>
+    </div>
+
+    <!-- Navegación por secciones (para pantallas grandes) -->
+    <nav class="section-nav">
+        <button class="nav-link active" data-section="home">INICIO</button>
+        <button class="nav-link" data-section="how-to-play">CÓMO JUGAR</button>
+        <button class="nav-link" data-section="seals">SELLOS</button>
+        <button class="nav-link" data-section="controls">CONTROLES</button>
+        <button class="nav-link" data-section="play">JUGAR</button>
+    </nav>
+
+    <!-- Pantalla de Inicio -->
+    <div id="startScreen" class="screen">
+        <div class="start-container">
+            <!-- Sección Inicio -->
+            <section id="home" class="main-section">
+                <div class="title-container">
+                    <h1 class="title-glitch" data-text="NARUTO JUTSU MASTER">NARUTO JUTSU MASTER</h1>
+                    <div class="subtitle">Controla jutsus con señales de mano</div>
+                </div>
+                
+                <div class="game-info">
+                    <div class="info-card">
+                        <i class="fas fa-hands"></i>
+                        <span>Modo 1 y 2 Manos</span>
+                    </div>
+                    <div class="info-card">
+                        <i class="fas fa-fire"></i>
+                        <span>10 Jutsus Disponibles</span>
+                    </div>
+                    <div class="info-card">
+                        <i class="fas fa-chart-line"></i>
+                        <span>Sistema de Niveles</span>
+                    </div>
+                    <div class="info-card">
+                        <i class="fas fa-bolt"></i>
+                        <span>Efectos Visuales</span>
+                    </div>
+                </div>
+            </section>
+
+            <!-- Sección Cómo Jugar -->
+            <section id="how-to-play" class="main-section">
+                <div class="section">
+                    <h2><i class="fas fa-gamepad"></i> CÓMO JUGAR</h2>
+                    <ul>
+                        <li><i class="fas fa-hand-paper"></i> Permite acceso a la cámara cuando se solicite</li>
+                        <li><i class="fas fa-hand-point-up"></i> Usa UNA o DOS MANOS frente a la cámara</li>
+                        <li><i class="fas fa-exchange-alt"></i> Cambia entre modos con el botón superior derecho</li>
+                        <li><i class="fas fa-list-ol"></i> Sigue la secuencia de sellos en pantalla</li>
+                        <li><i class="fas fa-bolt"></i> Completa los jutsus antes de que se agote el tiempo</li>
+                        <li><i class="fas fa-fire"></i> ¡Gana puntos y sube de nivel!</li>
+                    </ul>
+                </div>
+                
+                <div class="two-hands-instructions">
+                    <h2><i class="fas fa-hands"></i> MODO DOS MANOS</h2>
+                    <p>En el modo dos manos, deberás realizar dos sellos simultáneamente, uno con cada mano. Esto aumenta la dificultad pero otorga más puntos.</p>
+                    <div class="two-hands-grid">
+                        <div class="hand-pair">
+                            <div class="hand-symbol">👐</div>
+                            <div class="hand-text">
+                                <h3>Sellos Simultáneos</h3>
+                                <p>Realiza ambos sellos al mismo tiempo</p>
+                            </div>
+                        </div>
+                        <div class="hand-pair">
+                            <div class="hand-symbol">⚡</div>
+                            <div class="hand-text">
+                                <h3>Doble Puntaje</h3>
+                                <p>Recibe bonus por usar ambas manos</p>
+                            </div>
+                        </div>
+                        <div class="hand-pair">
+                            <div class="hand-symbol">🎯</div>
+                            <div class="hand-text">
+                                <h3>Mayor Precisión</h3>
+                                <p>Se requiere coordinación perfecta</p>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            <!-- Sección Sellos -->
+            <section id="seals" class="main-section">
+                <div class="section">
+                    <h2><i class="fas fa-hands"></i> SELLOS BÁSICOS</h2>
+                    <div class="hand-signs-grid">
+                        <div class="hand-sign-card">
+                            <div class="sign-icon">🐭</div>
+                            <div class="sign-name">RATA</div>
+                            <div class="sign-desc">Pulgar y meñique extendidos</div>
+                        </div>
+                        <div class="hand-sign-card">
+                            <div class="sign-icon">🐯</div>
+                            <div class="sign-name">TIGRE</div>
+                            <div class="sign-desc">Índice y anular extendidos</div>
+                        </div>
+                        <div class="hand-sign-card">
+                            <div class="sign-icon">🐉</div>
+                            <div class="sign-name">DRAGÓN</div>
+                            <div class="sign-desc">Índice, medio, anular</div>
+                        </div>
+                        <div class="hand-sign-card">
+                            <div class="sign-icon">🐍</div>
+                            <div class="sign-name">SERPIENTE</div>
+                            <div class="sign-desc">Solo índice extendido</div>
+                        </div>
+                        <div class="hand-sign-card">
+                            <div class="sign-icon">🐴</div>
+                            <div class="sign-name">CABALLO</div>
+                            <div class="sign-desc">Pulgar e índice extendidos</div>
+                        </div>
+                        <div class="hand-sign-card">
+                            <div class="sign-icon">🐵</div>
+                            <div class="sign-name">MONO</div>
+                            <div class="sign-desc">Pulgar y medio extendidos</div>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            <!-- Sección Controles -->
+            <section id="controls" class="main-section">
+                <div class="controls-section">
+                    <h2><i class="fas fa-keyboard"></i> CONTROLES</h2>
+                    <div class="controls-grid">
+                        <div class="control-item">
+                            <span class="key">ESPACIO</span>
+                            <span class="action">Comenzar juego</span>
+                        </div>
+                        <div class="control-item">
+                            <span class="key">N</span>
+                            <span class="action">Nuevo jutsu</span>
+                        </div>
+                        <div class="control-item">
+                            <span class="key">P</span>
+                            <span class="action">Pausa</span>
+                        </div>
+                        <div class="control-item">
+                            <span class="key">R</span>
+                            <span class="action">Reiniciar</span>
+                        </div>
+                        <div class="control-item">
+                            <span class="key">Q</span>
+                            <span class="action">Salir</span>
+                        </div>
+                        <div class="control-item">
+                            <span class="key">M</span>
+                            <span class="action">Música</span>
+                        </div>
+                        <div class="control-item">
+                            <span class="key">1</span>
+                            <span class="action">Modo 1 mano</span>
+                        </div>
+                        <div class="control-item">
+                            <span class="key">2</span>
+                            <span class="action">Modo 2 manos</span>
+                        </div>
+                        <div class="control-item">
+                            <span class="key">↑↓</span>
+                            <span class="action">Desplazar página</span>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            <!-- Sección Jugar -->
+            <section id="play" class="main-section">
+                <div class="start-button-container">
+                    <button id="startButton" class="btn-start">
+                        <i class="fas fa-play"></i> COMENZAR MISIÓN
+                    </button>
+                    <div class="camera-check">
+                        <i class="fas fa-camera"></i>
+                        <span id="cameraStatus">Preparando cámara...</span>
+                    </div>
+                    <div style="margin-top: 30px; text-align: center; color: #8be9fd; max-width: 600px; margin-left: auto; margin-right: auto;">
+                        <p><i class="fas fa-lightbulb"></i> <strong>Consejo:</strong> Usa la barra lateral izquierda para navegar rápido entre secciones</p>
+                        <p><i class="fas fa-mouse-pointer"></i> <strong>Scroll:</strong> Usa la rueda del mouse o las flechas para desplazarte</p>
+                    </div>
+                </div>
+            </section>
+        </div>
+    </div>
+
+    <!-- Pantalla de Juego (sin cambios en el HTML existente) -->
+    <div id="gameScreen" class="screen hidden">
+        <!-- ... El código existente de gameScreen permanece igual ... -->
+        <!-- Solo agregaremos la nueva sección de información de dos manos -->
+        
+        <!-- Después de .detection-info en .camera-panel, agregar: -->
+        <div class="hands-detection-info hidden" id="twoHandsInfo">
+            <div class="hand-info">
+                <div class="hand-label">Mano Izquierda</div>
+                <div class="hand-status">
+                    <i class="fas fa-hand-point-left"></i>
+                    <span id="leftHandStatus">No detectada</span>
+                </div>
+            </div>
+            <div class="hand-info">
+                <div class="hand-label">Mano Derecha</div>
+                <div class="hand-status">
+                    <i class="fas fa-hand-point-right"></i>
+                    <span id="rightHandStatus">No detectada</span>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Pantallas de Pausa y Game Over (sin cambios) -->
+    <div id="pauseScreen" class="screen hidden">...</div>
+    <div id="gameOverScreen" class="screen hidden">...</div>
+
+    <!-- Script modificado para dos manos -->
+    <script>
+        // Variables globales para modo dos manos
+        let twoHandsMode = false;
+        let leftHandSign = null;
+        let rightHandSign = null;
+        let leftHandDetected = false;
+        let rightHandDetected = false;
+
+        // Configuración inicial para dos manos
+        const HANDS_CONFIG_TWO_HANDS = {
+            selfieMode: true,
+            maxNumHands: 2,
+            modelComplexity: 1,
+            minDetectionConfidence: 0.5,
+            minTrackingConfidence: 0.5
+        };
+
+        // Configuración para una mano
+        const HANDS_CONFIG_ONE_HAND = {
+            selfieMode: true,
+            maxNumHands: 1,
+            modelComplexity: 1,
+            minDetectionConfidence: 0.5,
+            minTrackingConfidence: 0.5
+        };
+
+        // Función para inicializar MediaPipe con configuración actual
+        async function initMediaPipe() {
+            try {
+                const config = twoHandsMode ? HANDS_CONFIG_TWO_HANDS : HANDS_CONFIG_ONE_HAND;
+                
+                if (gameState.hands) {
+                    await gameState.hands.close();
+                }
+                
+                gameState.hands = new Hands({
+                    locateFile: (file) => {
+                        return `https://cdn.jsdelivr.net/npm/@mediapipe/hands/${file}`;
+                    }
+                });
+                
+                gameState.hands.setOptions(config);
+                
+                gameState.hands.onResults((results) => {
+                    handleHandResults(results);
+                });
+                
+                gameState.camera = new Camera(gameState.videoElement, {
+                    onFrame: async () => {
+                        if (gameState.hands) {
+                            await gameState.hands.send({image: gameState.videoElement});
+                        }
+                    },
+                    width: 640,
+                    height: 480
+                });
+                
+                await gameState.camera.start();
+                updateCameraStatus(true, twoHandsMode ? "2 MANOS ACTIVO" : "1 MANO ACTIVO");
+                
+            } catch (error) {
+                console.error("Error al inicializar MediaPipe:", error);
+                updateCameraStatus(false, "ERROR DE CÁMARA");
+                showNotification("Error de cámara", "No se pudo acceder a la cámara. Verifica los permisos.", "error");
+            }
+        }
+
+        // Modificar handleHandResults para manejar dos manos
+        function handleHandResults(results) {
+            // Limpiar canvas
+            gameState.canvasCtx.save();
+            gameState.canvasCtx.clearRect(0, 0, gameState.canvasElement.width, gameState.canvasElement.height);
+            
+            // Reiniciar estados
+            leftHandSign = null;
+            rightHandSign = null;
+            leftHandDetected = false;
+            rightHandDetected = false;
+            
+            // Dibujar resultados
+            if (results.multiHandLandmarks && results.multiHandedness) {
+                gameState.handsDetected = results.multiHandLandmarks.length > 0;
+                
+                // Procesar cada mano detectada
+                for (let i = 0; i < results.multiHandLandmarks.length; i++) {
+                    const landmarks = results.multiHandLandmarks[i];
+                    const handedness = results.multiHandedness[i];
+                    
+                    // Dibujar landmarks
+                    drawHandLandmarks(landmarks, handedness.label);
+                    
+                    // Detectar sello
+                    if (gameState.isPlaying && !gameState.isPaused) {
+                        const detectedSign = detectHandSign(landmarks);
+                        
+                        if (handedness.label === 'Left' || (twoHandsMode && !rightHandDetected)) {
+                            leftHandSign = detectedSign;
+                            leftHandDetected = true;
+                            gameState.currentHandSign = detectedSign; // Para compatibilidad
+                        } else {
+                            rightHandSign = detectedSign;
+                            rightHandDetected = true;
+                        }
+                    }
+                }
+                
+                // En modo dos manos, verificar ambos sellos
+                if (twoHandsMode && gameState.isPlaying && !gameState.isPaused) {
+                    checkTwoHandsSequence();
+                }
+                
+            } else {
+                gameState.handsDetected = false;
+                gameState.currentHandSign = null;
+            }
+            
+            gameState.canvasCtx.restore();
+            
+            // Actualizar UI de detección
+            updateHandDetectionUI();
+        }
+
+        // Función para dibujar landmarks con color según mano
+        function drawHandLandmarks(landmarks, handedness) {
+            const color = handedness === 'Left' ? '#ff79c6' : '#50fa7b';
+            
+            // Dibujar conexiones
+            drawConnectors(gameState.canvasCtx, landmarks, HAND_CONNECTIONS, {
+                color: color,
+                lineWidth: 2
+            });
+            
+            // Dibujar puntos
+            drawLandmarks(gameState.canvasCtx, landmarks, {
+                color: color,
+                lineWidth: 1,
+                radius: 4
+            });
+        }
+
+        // Función para verificar secuencia con dos manos
+        function checkTwoHandsSequence() {
+            if (!gameState.currentJutsu || gameState.currentSealIndex >= gameState.currentJutsu.sequence.length) {
+                return;
+            }
+            
+            // En modo dos manos, necesitamos ambos sellos
+            if (leftHandSign && rightHandSign) {
+                // Verificar si ambos sellos son correctos
+                const expectedSeal = gameState.currentJutsu.sequence[gameState.currentSealIndex];
+                gameState.totalAttempts++;
+                
+                if (leftHandSign.id === expectedSeal && rightHandSign.id === expectedSeal) {
+                    // Ambos sellos correctos
+                    gameState.successfulAttempts += 2; // Bonus por dos manos
+                    gameState.currentSealIndex++;
+                    
+                    // Bonus extra por modo dos manos
+                    updateCombo(true, true);
+                    
+                    // Efecto visual especial
+                    createTwoHandsSuccessEffect();
+                    playSound('success');
+                    
+                    // Actualizar precisión
+                    gameState.accuracy = Math.round((gameState.successfulAttempts / gameState.totalAttempts) * 100);
+                    
+                    // Verificar si se completó el jutsu
+                    if (gameState.currentSealIndex >= gameState.currentJutsu.sequence.length) {
+                        completeJutsu(true); // Pasar true para bonus dos manos
+                    } else {
+                        showNotification("¡Ambas manos correctas!", `+Bonus dos manos`, "success");
+                    }
+                } else {
+                    // Al menos un sello incorrecto
+                    updateCombo(false);
+                    playSound('error');
+                    showNotification("Sellos incorrectos", `Intenta de nuevo`, "error");
+                }
+                
+                updateUI();
+            }
+        }
+
+        // Función para crear efecto especial de dos manos
+        function createTwoHandsSuccessEffect() {
+            const effectsContainer = document.getElementById('effectsContainer');
+            
+            // Efecto para mano izquierda
+            const leftEffect = document.createElement('div');
+            leftEffect.style.position = 'absolute';
+            leftEffect.style.top = '30%';
+            leftEffect.style.left = '30%';
+            leftEffect.style.width = '100px';
+            leftEffect.style.height = '100px';
+            leftEffect.style.background = 'radial-gradient(circle, #ff79c6, transparent)';
+            leftEffect.style.borderRadius = '50%';
+            leftEffect.style.opacity = '0.7';
+            leftEffect.style.zIndex = '100';
+            leftEffect.style.pointerEvents = 'none';
+            leftEffect.style.animation = 'pulse 0.5s ease-out';
+            
+            // Efecto para mano derecha
+            const rightEffect = document.createElement('div');
+            rightEffect.style.position = 'absolute';
+            rightEffect.style.top = '30%';
+            rightEffect.style.left = '70%';
+            rightEffect.style.width = '100px';
+            rightEffect.style.height = '100px';
+            rightEffect.style.background = 'radial-gradient(circle, #50fa7b, transparent)';
+            rightEffect.style.borderRadius = '50%';
+            rightEffect.style.opacity = '0.7';
+            rightEffect.style.zIndex = '100';
+            rightEffect.style.pointerEvents = 'none';
+            rightEffect.style.animation = 'pulse 0.5s ease-out';
+            
+            effectsContainer.appendChild(leftEffect);
+            effectsContainer.appendChild(rightEffect);
+            
+            setTimeout(() => {
+                leftEffect.remove();
+                rightEffect.remove();
+            }, 500);
+        }
+
+        // Modificar completeJutsu para aceptar bonus de dos manos
+        function completeJutsu(twoHandsBonus = false) {
+            if (!gameState.currentJutsu) return;
+            
+            // Verificar chakra suficiente
+            if (gameState.chakra < gameState.currentJutsu.chakraCost) {
+                showNotification("Chakra insuficiente", "No tienes suficiente energía para este jutsu", "error");
+                selectRandomJutsu();
+                return;
+            }
+            
+            // Gastar chakra
+            gameState.chakra -= gameState.currentJutsu.chakraCost;
+            
+            // Calcular puntos con bonus de dos manos
+            const basePoints = CONFIG.basePoints;
+            const sealBonus = gameState.currentJutsu.sequence.length * CONFIG.sealPoints;
+            const comboBonus = Math.round(basePoints * (gameState.comboMultiplier - 1));
+            const twoHandsMultiplier = twoHandsBonus ? 1.5 : 1;
+            const totalPoints = Math.round((basePoints + sealBonus + comboBonus) * gameState.comboMultiplier * twoHandsMultiplier);
+            
+            // Añadir puntos
+            gameState.score += totalPoints;
+            gameState.totalJutsus++;
+            
+            // Efecto visual del jutsu
+            createJutsuEffect(gameState.currentJutsu);
+            playSound('jutsu');
+            
+            // Notificación especial para dos manos
+            if (twoHandsBonus) {
+                showNotification(
+                    `¡${gameState.currentJutsu.name} completado con DOS MANOS!`,
+                    `+${totalPoints} puntos | Bonus dos manos: 1.5x`,
+                    "success"
+                );
+            } else {
+                showNotification(
+                    `¡${gameState.currentJutsu.name} completado!`,
+                    `+${totalPoints} puntos | Chakra: -${gameState.currentJutsu.chakraCost}`,
+                    "success"
+                );
+            }
+            
+            // Verificar nivel
+            checkLevelUp();
+            
+            // Seleccionar nuevo jutsu
+            selectRandomJutsu();
+            
+            // Reiniciar combo si pasó mucho tiempo
+            gameState.lastComboTime = Date.now();
+            
+            updateUI();
+        }
+
+        // Modificar updateHandDetectionUI para mostrar ambas manos
+        function updateHandDetectionUI() {
+            const handIcon = document.getElementById('handIcon');
+            const handStatus = document.getElementById('handStatus');
+            const detectedSign = document.getElementById('detectedSign');
+            const signFeedback = document.getElementById('signFeedback');
+            const twoHandsInfo = document.getElementById('twoHandsInfo');
+            const leftHandStatus = document.getElementById('leftHandStatus');
+            const rightHandStatus = document.getElementById('rightHandStatus');
+            
+            // Mostrar/ocultar info de dos manos
+            if (twoHandsInfo) {
+                if (twoHandsMode) {
+                    twoHandsInfo.classList.remove('hidden');
+                } else {
+                    twoHandsInfo.classList.add('hidden');
+                }
+            }
+            
+            if (twoHandsMode) {
+                // Modo dos manos
+                handIcon.style.color = '#ffb86c';
+                handStatus.textContent = 'MODO DOS MANOS';
+                handStatus.style.color = '#ffb86c';
+                
+                // Actualizar estados de manos individuales
+                if (leftHandStatus) {
+                    leftHandStatus.textContent = leftHandDetected ? 
+                        (leftHandSign ? leftHandSign.name : 'Detectada') : 
+                        'No detectada';
+                    leftHandStatus.style.color = leftHandDetected ? '#50fa7b' : '#ff5555';
+                }
+                
+                if (rightHandStatus) {
+                    rightHandStatus.textContent = rightHandDetected ? 
+                        (rightHandSign ? rightHandSign.name : 'Detectada') : 
+                        'No detectada';
+                    rightHandStatus.style.color = rightHandDetected ? '#50fa7b' : '#ff5555';
+                }
+                
+                // Mostrar ambos sellos si están detectados
+                if (detectedSign) {
+                    if (leftHandSign && rightHandSign) {
+                        detectedSign.innerHTML = `
+                            <div class="sign-display">
+                                <div style="display: flex; gap: 20px; justify-content: center;">
+                                    <div>
+                                        <span class="sign-icon">${leftHandSign.emoji}</span>
+                                        <div class="sign-text">IZQ: ${leftHandSign.name}</div>
+                                    </div>
+                                    <div>
+                                        <span class="sign-icon">${rightHandSign.emoji}</span>
+                                        <div class="sign-text">DER: ${rightHandSign.name}</div>
+                                    </div>
+                                </div>
+                            </div>
+                        `;
+                    } else {
+                        detectedSign.innerHTML = `
+                            <div class="sign-display">
+                                <span class="sign-icon">👐</span>
+                                <span class="sign-text">MODO DOS MANOS</span>
+                            </div>
+                        `;
+                    }
+                }
+                
+                if (signFeedback) {
+                    if (leftHandDetected && rightHandDetected) {
+                        signFeedback.innerHTML = `
+                            <i class="fas fa-check-double"></i>
+                            <span>¡Ambas manos detectadas!</span>
+                        `;
+                        signFeedback.style.color = '#50fa7b';
+                    } else {
+                        signFeedback.innerHTML = `
+                            <i class="fas fa-hands"></i>
+                            <span>Muestra ambas manos a la cámara</span>
+                        `;
+                        signFeedback.style.color = '#ffb86c';
+                    }
+                }
+                
+            } else {
+                // Modo una mano (comportamiento original)
+                if (!gameState.handsDetected) {
+                    handIcon.style.color = '#ff5555';
+                    handStatus.textContent = 'ACERCANDO MANO...';
+                    handStatus.style.color = '#ff5555';
+                    
+                    if (detectedSign) {
+                        detectedSign.innerHTML = `
+                            <div class="sign-display">
+                                <span class="sign-icon">❓</span>
+                                <span class="sign-text">ESPERANDO...</span>
+                            </div>
+                        `;
+                    }
+                    
+                    if (signFeedback) {
+                        signFeedback.innerHTML = `
+                            <i class="fas fa-question"></i>
+                            <span>Acerca tu mano a la cámara</span>
+                        `;
+                        signFeedback.style.color = '#ffb86c';
+                    }
+                } else {
+                    // Mano detectada
+                    handIcon.style.color = '#50fa7b';
+                    handStatus.textContent = 'MANO DETECTADA';
+                    handStatus.style.color = '#50fa7b';
+                    
+                    if (gameState.currentHandSign) {
+                        // Sello detectado
+                        if (detectedSign) {
+                            detectedSign.innerHTML = `
+                                <div class="sign-display">
+                                    <span class="sign-icon">${gameState.currentHandSign.emoji}</span>
+                                    <span class="sign-text">${gameState.currentHandSign.name}</span>
+                                </div>
+                            `;
+                        }
+                        
+                        if (signFeedback) {
+                            signFeedback.innerHTML = `
+                                <i class="fas fa-check-circle"></i>
+                                <span>${gameState.currentHandSign.description}</span>
+                            `;
+                            signFeedback.style.color = '#50fa7b';
+                        }
+                    } else {
+                        // Mano detectada pero sin sello reconocido
+                        if (detectedSign) {
+                            detectedSign.innerHTML = `
+                                <div class="sign-display">
+                                    <span class="sign-icon">🖐️</span>
+                                    <span class="sign-text">MANO DETECTADA</span>
+                                </div>
+                            `;
+                        }
+                        
+                        if (signFeedback) {
+                            signFeedback.innerHTML = `
+                                <i class="fas fa-hand-paper"></i>
+                                <span>Realiza un sello ninja</span>
+                            `;
+                            signFeedback.style.color = '#8be9fd';
+                        }
+                    }
+                }
+            }
+        }
+
+        // Función para cambiar entre modos
+        function toggleTwoHandsMode() {
+            twoHandsMode = !twoHandsMode;
+            
+            // Actualizar botones de interfaz
+            const singleHandBtn = document.getElementById('singleHandBtn');
+            const twoHandsBtn = document.getElementById('twoHandsBtn');
+            const cameraIndicator = document.querySelector('.camera-indicator span');
+            
+            if (singleHandBtn && twoHandsBtn) {
+                if (twoHandsMode) {
+                    singleHandBtn.classList.remove('active');
+                    twoHandsBtn.classList.add('active');
+                    if (cameraIndicator) {
+                        cameraIndicator.textContent = '2 MANOS ACTIVO';
+                    }
+                } else {
+                    singleHandBtn.classList.add('active');
+                    twoHandsBtn.classList.remove('active');
+                    if (cameraIndicator) {
+                        cameraIndicator.textContent = '1 MANO ACTIVO';
+                    }
+                }
+            }
+            
+            // Reiniciar MediaPipe con nueva configuración
+            if (gameState.hands) {
+                initMediaPipe();
+            }
+            
+            // Mostrar notificación
+            showNotification(
+                twoHandsMode ? "Modo dos manos activado" : "Modo una mano activado",
+                twoHandsMode ? "¡Ahora usa ambas manos para mayores recompensas!" : "Usa una mano para mayor facilidad",
+                "info"
+            );
+            
+            playSound('click');
+        }
+
+        // Navegación por secciones
+        function setupNavigation() {
+            // Botones de navegación
+            const navLinks = document.querySelectorAll('.nav-link');
+            const navDots = document.querySelectorAll('.nav-dot');
+            const sections = document.querySelectorAll('.main-section');
+            
+            // Función para activar sección
+            function activateSection(sectionId) {
+                // Actualizar botones de navegación
+                navLinks.forEach(link => {
+                    link.classList.remove('active');
+                    if (link.dataset.section === sectionId) {
+                        link.classList.add('active');
+                    }
+                });
+                
+                // Actualizar puntos de navegación
+                navDots.forEach(dot => {
+                    dot.classList.remove('active');
+                    if (dot.dataset.section === sectionId) {
+                        dot.classList.add('active');
+                    }
+                });
+                
+                // Desplazar a la sección
+                const section = document.getElementById(sectionId);
+                if (section) {
+                    section.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                }
+            }
+            
+            // Event listeners para botones de navegación
+            navLinks.forEach(link => {
+                link.addEventListener('click', () => {
+                    activateSection(link.dataset.section);
+                });
+            });
+            
+            // Event listeners para puntos de navegación
+            navDots.forEach(dot => {
+                dot.addEventListener('click', () => {
+                    activateSection(dot.dataset.section);
+                });
+            });
+            
+            // Detectar scroll para actualizar navegación activa
+            const startContainer = document.querySelector('.start-container');
+            if (startContainer) {
+                startContainer.addEventListener('scroll', updateActiveSection);
+            }
+            
+            // También en window por si hay scroll en body
+            window.addEventListener('scroll', updateActiveSection);
+        }
+
+        // Actualizar sección activa basada en scroll
+        function updateActiveSection() {
+            const sections = document.querySelectorAll('.main-section');
+            const scrollPosition = window.scrollY || document.querySelector('.start-container').scrollTop;
+            
+            sections.forEach(section => {
+                const sectionTop = section.offsetTop - 100;
+                const sectionBottom = sectionTop + section.offsetHeight;
+                
+                if (scrollPosition >= sectionTop && scrollPosition < sectionBottom) {
+                    const sectionId = section.id;
+                    
+                    // Actualizar navegación
+                    document.querySelectorAll('.nav-link').forEach(link => {
+                        link.classList.remove('active');
+                        if (link.dataset.section === sectionId) {
+                            link.classList.add('active');
+                        }
+                    });
+                    
+                    document.querySelectorAll('.nav-dot').forEach(dot => {
+                        dot.classList.remove('active');
+                        if (dot.dataset.section === sectionId) {
+                            dot.classList.add('active');
+                        }
+                    });
+                }
+            });
+        }
+
+        // Scroll to top
+        function setupScrollToTop() {
+            const scrollToTopBtn = document.getElementById('scrollToTop');
+            
+            window.addEventListener('scroll', () => {
+                if (window.scrollY > 300) {
+                    scrollToTopBtn.classList.add('visible');
+                } else {
+                    scrollToTopBtn.classList.remove('visible');
+                }
+            });
+            
+            scrollToTopBtn.addEventListener('click', () => {
+                window.scrollTo({ top: 0, behavior: 'smooth' });
+                playSound('click');
+            });
+        }
+
+        // Barra de progreso
+        function setupProgressBar() {
+            const progressBar = document.getElementById('progressBar');
+            
+            window.addEventListener('scroll', () => {
+                const windowHeight = document.documentElement.scrollHeight - window.innerHeight;
+                const scrolled = (window.scrollY / windowHeight) * 100;
+                progressBar.style.width = scrolled + '%';
+            });
+        }
+
+        // Event listeners para teclas adicionales
+        function setupAdditionalControls() {
+            document.addEventListener('keydown', (event) => {
+                // Tecla 1: Modo una mano
+                if (event.code === 'Digit1') {
+                    if (twoHandsMode) {
+                        toggleTwoHandsMode();
+                    }
+                    playSound('click');
+                }
+                
+                // Tecla 2: Modo dos manos
+                if (event.code === 'Digit2') {
+                    if (!twoHandsMode) {
+                        toggleTwoHandsMode();
+                    }
+                    playSound('click');
+                }
+                
+                // Flechas para desplazarse
+                if (event.code === 'ArrowDown') {
+                    window.scrollBy({ top: 100, behavior: 'smooth' });
+                }
+                if (event.code === 'ArrowUp') {
+                    window.scrollBy({ top: -100, behavior: 'smooth' });
+                }
+                
+                // Tecla H para ayuda
+                if (event.code === 'KeyH') {
+                    showNotification(
+                        "Ayuda de Navegación",
+                        "Usa las flechas ↑↓ para desplazarte. 1=1 mano, 2=2 manos",
+                        "info"
+                    );
+                    playSound('click');
+                }
+            });
+        }
+
+        // Modificar initGame para incluir nuevas funcionalidades
+        function initGame() {
+            console.log("Inicializando Naruto Jutsu Master...");
+            
+            // Configurar navegación
+            setupNavigation();
+            setupScrollToTop();
+            setupProgressBar();
+            setupAdditionalControls();
+            
+            // Configurar botón de modo dos manos
+            const twoHandsToggle = document.getElementById('twoHandsToggle');
+            if (twoHandsToggle) {
+                twoHandsToggle.addEventListener('click', toggleTwoHandsMode);
+            }
+            
+            // Inicializar elementos del DOM
+            gameState.videoElement = document.getElementById('inputVideo');
+            gameState.canvasElement = document.getElementById('outputCanvas');
+            gameState.canvasCtx = gameState.canvasElement.getContext('2d');
+            
+            // Configurar tamaño del canvas
+            resizeCanvas();
+            window.addEventListener('resize', resizeCanvas);
+            
+            // Inicializar MediaPipe
+            initMediaPipe();
+            
+            // Configurar controles existentes
+            setupControls();
+            
+            // Inicializar jutsus disponibles
+            updateAvailableJutsus();
+            
+            // Seleccionar primer jutsu
+            selectRandomJutsu();
+            
+            // Iniciar bucle del juego
+            requestAnimationFrame(gameLoop);
+            
+            // Iniciar temporizador de chakra
+            setInterval(updateChakra, 100);
+            
+            console.log("Juego inicializado correctamente");
+        }
+
+        // Inicializar cuando el DOM esté listo
+        document.addEventListener('DOMContentLoaded', function() {
+            console.log("Naruto Jutsu Master cargado");
+            
+            // Pre-cargar sonidos
+            preloadSounds();
+            
+            // Configurar botón de inicio
+            document.getElementById('startButton').addEventListener('click', function() {
+                playSound('click');
+            });
+            
+            // Detectar tecla espacio para empezar
+            document.addEventListener('keydown', function(event) {
+                if (event.code === 'Space' && 
+                    document.getElementById('startScreen').classList.contains('hidden') === false) {
+                    event.preventDefault();
+                    playSound('click');
+                    document.getElementById('startScreen').classList.add('hidden');
+                    document.getElementById('gameScreen').classList.remove('hidden');
+                    initGame();
+                    startGame();
+                }
+            });
+            
+            // Iniciar música de fondo
+            const bgMusic = document.getElementById('backgroundMusic');
+            if (bgMusic) {
+                bgMusic.volume = 0.3;
+                bgMusic.play().catch(e => console.log("Audio error:", e));
+            }
+        });
+    </script>
+</body>
+</html>
